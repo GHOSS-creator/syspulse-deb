@@ -3,8 +3,9 @@ set -euo pipefail
 
 version=$(sed -nE 's/^const Version = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' main.go)
 test -n "$version"
+export SOURCE_DATE_EPOCH=$(git -c safe.directory=/src log -1 --format=%ct)
 mkdir -p dist
-CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/syspulse .
+CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -buildvcs=false -o dist/syspulse .
 root=$(mktemp -d)
 chmod 755 "$root"
 trap 'rm -rf -- "$root"' EXIT

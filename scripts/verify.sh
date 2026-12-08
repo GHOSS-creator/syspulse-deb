@@ -11,13 +11,17 @@ install -d -m755 /etc/apt/auth.conf.d
 install -Dm644 syspulse-archive.asc /usr/share/keyrings/syspulse-archive.asc
 printf 'deb [signed-by=/usr/share/keyrings/syspulse-archive.asc] http://%s/repository/syspulse/ stable main\n' "$NEXUS_HOST" > /etc/apt/sources.list.d/syspulse.list
 source_options=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/syspulse.list -o Dir::Etc::sourceparts=-)
-for attempt in {1..12}; do
-    if apt-get "${source_options[@]}" update; then
+expected=$(sha256sum "dist/syspulse_${EXPECT_VERSION}_amd64.deb" | cut -d ' ' -f 1)
+for attempt in {1..18}; do
+    if apt-get "${source_options[@]}" update &&
+       apt-cache show "syspulse=$EXPECT_VERSION" | grep -Fx "SHA256: $expected"; then
         break
     fi
-    if [[ "$attempt" == 12 ]]; then
+    if [[ "$attempt" == 18 ]]; then
+        echo "Nexus did not provide the signed index for the uploaded package." >&2
         exit 1
     fi
+    printf 'Waiting for Nexus to refresh the signed package index (%s/18).\n' "$attempt"
     sleep 5
 done
 apt-cache policy syspulse
