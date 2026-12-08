@@ -42,9 +42,11 @@ jobs:
       - name: Install and verify using apt on a clean Ubuntu 22.04
         env:
           NEXUS_HOST: ${{ secrets.NEXUS_HOST }}
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
           EXPECT_VERSION: ${{ steps.package.outputs.version }}
         run: |
-          docker run --rm --network prz5-apt --mount "type=bind,source=$PWD,target=/src,readonly" -w /src -e NEXUS_HOST -e EXPECT_VERSION ubuntu:22.04 bash scripts/verify.sh
+          docker run --rm --network prz5-apt --mount "type=bind,source=$PWD,target=/src,readonly" -w /src -e NEXUS_HOST -e NEXUS_USER -e NEXUS_PASSWORD -e EXPECT_VERSION ubuntu:22.04 bash scripts/verify.sh
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Save the Debian package
         uses: actions/upload-artifact@v4
