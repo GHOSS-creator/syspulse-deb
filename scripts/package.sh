@@ -6,6 +6,7 @@ test -n "$version"
 mkdir -p dist
 CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -trimpath -o dist/syspulse .
 root=$(mktemp -d)
+chmod 755 "$root"
 trap 'rm -rf -- "$root"' EXIT
 install -Dm755 dist/syspulse "$root/usr/bin/syspulse"
 install -d -m755 "$root/DEBIAN"
