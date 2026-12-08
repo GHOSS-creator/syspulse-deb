@@ -1,0 +1,55 @@
+name: Build and publish SysPulse Debian package
+on:
+  push:
+    branches: [release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: syspulse-release
+  cancel-in-progress: false
+
+jobs:
+  build-publish-verify:
+    if: github.ref == 'refs/heads/release' && github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64, syspulse-lab]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build static binary and package as .deb
+        id: package
+        run: |
+          docker run --rm --mount "type=bind,source=$PWD,target=/src" -w /src golang:1.25-bookworm bash scripts/package.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $package = Get-ChildItem dist -Filter '*.deb' | Select-Object -First 1
+          if ($package.Name -notmatch '^syspulse_([0-9]+\.[0-9]+\.[0-9]+)_amd64\.deb$') { throw 'Unexpected package name' }
+          "version=$($Matches[1])" >> $env:GITHUB_OUTPUT
+          "file=$($package.Name)" >> $env:GITHUB_OUTPUT
+      - name: Publish .deb to the Nexus APT repository
+        env:
+          NEXUS_HOST: ${{ secrets.NEXUS_HOST }}
+          NEXUS_USER: ${{ secrets.NEXUS_USER }}
+          NEXUS_PASSWORD: ${{ secrets.NEXUS_PASSWORD }}
+          PACKAGE_FILE: ${{ steps.package.outputs.file }}
+        run: |
+          docker run --rm --network prz5-apt --mount "type=bind,source=$PWD,target=/src,readonly" -w /src -e NEXUS_HOST -e NEXUS_USER -e NEXUS_PASSWORD -e PACKAGE_FILE --entrypoint sh curlimages/curl:8.18.0 scripts/publish.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Install and verify using apt on a clean Ubuntu 22.04
+        env:
+          NEXUS_HOST: ${{ secrets.NEXUS_HOST }}
+          EXPECT_VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          docker run --rm --network prz5-apt --mount "type=bind,source=$PWD,target=/src,readonly" -w /src -e NEXUS_HOST -e EXPECT_VERSION ubuntu:22.04 bash scripts/verify.sh
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Save the Debian package
+        uses: actions/upload-artifact@v4
+        with:
+          name: syspulse-deb
+          path: dist/*.deb
+          if-no-files-found: error
+          retention-days: 7
